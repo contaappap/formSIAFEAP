@@ -1,27 +1,28 @@
-import React, { useState, useRef } from 'react'
+import React, { useState } from 'react'
 import { SiafeForm } from './components/SiafeForm'
 import { FichaDocument } from './components/FichaDocument'
 import { generatePDF, printDocument } from './utils/pdfGenerator'
-import { validateSiafeForm } from './utils/validators'
+import { validateSiafeForm, validateSiafeStep } from './utils/validators'
 import { UGS_LIST } from './utils/ugsParser'
 import { 
   CheckCircle, 
   Printer, 
   Eye, 
   FileText, 
-  AlertCircle,
   ZoomIn,
   ZoomOut,
   Download,
-  Send,
   X,
-  FileCheck
+  FileCheck,
+  ChevronLeft,
+  Pencil
 } from 'lucide-react'
 
 export const App = () => {
-  const printRef = useRef(null)
   const [isGenerating, setIsGenerating] = useState(false)
-  const [activeTab, setActiveTab] = useState('split') // 'form', 'preview', 'split'
+  const [currentStep, setCurrentStep] = useState(1)
+  const [highestUnlockedStep, setHighestUnlockedStep] = useState(1)
+  const [showPreview, setShowPreview] = useState(false)
   const [previewScale, setPreviewScale] = useState(0.85)
   const [successMessage, setSuccessMessage] = useState('')
   const [errors, setErrors] = useState({})
@@ -89,6 +90,7 @@ export const App = () => {
       dataAno: String(hoje.getFullYear()).slice(-2)
     })
     setErrors({})
+    setHighestUnlockedStep(6)
     setSuccessMessage('Dados de exemplo válidos preenchidos com sucesso!')
     setTimeout(() => setSuccessMessage(''), 4000)
   }
@@ -97,6 +99,9 @@ export const App = () => {
     if (window.confirm('Deseja realmente limpar todos os campos do formulário?')) {
       setFormData(initialData)
       setErrors({})
+      setCurrentStep(1)
+      setHighestUnlockedStep(1)
+      setShowPreview(false)
     }
   }
 
@@ -109,14 +114,77 @@ export const App = () => {
     })
   }
 
+  const handleNextStep = () => {
+    if (currentStep < 6) {
+      const { isValid, errors: stepErrors } = validateSiafeStep(currentStep, formData)
+      if (!isValid) {
+        setErrors(stepErrors)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      const nextStep = currentStep + 1
+      setErrors({})
+      setCurrentStep(nextStep)
+      setHighestUnlockedStep(prev => Math.max(prev, nextStep))
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+
+    // Última etapa (Etapa 6): valida tudo e libera a pré-visualização da ficha
+    const { isValid, errors: validationErrors, firstInvalidStep } = validateSiafeForm(formData)
+    if (!isValid) {
+      setErrors(validationErrors)
+      if (firstInvalidStep && firstInvalidStep !== currentStep) {
+        setCurrentStep(firstInvalidStep)
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+
+    setErrors({})
+    setShowPreview(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handlePrevStep = () => {
+    setErrors({})
+    setCurrentStep(prev => Math.max(1, prev - 1))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleStepChange = (targetStep) => {
+    if (targetStep === currentStep || targetStep < 1 || targetStep > highestUnlockedStep) {
+      return
+    }
+    if (targetStep > currentStep) {
+      const { isValid, errors: stepErrors } = validateSiafeStep(currentStep, formData)
+      if (!isValid) {
+        setErrors(stepErrors)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+    }
+    setErrors({})
+    setCurrentStep(targetStep)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleBackToEdit = () => {
+    setShowPreview(false)
+    setCurrentStep(6)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   // Ação principal de Finalizar com validação completa dos campos
   const handleFinalizar = () => {
-    const { isValid, errors: validationErrors } = validateSiafeForm(formData)
+    const { isValid, errors: validationErrors, firstInvalidStep } = validateSiafeForm(formData)
 
     if (!isValid) {
       setErrors(validationErrors)
-      // Alterna para a aba do formulário em telas pequenas para que o usuário veja os erros
-      setActiveTab('form')
+      setShowPreview(false)
+      if (firstInvalidStep) {
+        setCurrentStep(firstInvalidStep)
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
@@ -185,49 +253,44 @@ export const App = () => {
 
           {/* BOTÕES DE AÇÃO PRINCIPAIS */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Controles de alternância em telas pequenas */}
-            <div className="xl:hidden flex rounded-lg bg-slate-800 p-1 border border-slate-700">
-              <button
-                type="button"
-                onClick={() => setActiveTab('form')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition ${
-                  activeTab === 'form' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Formulário
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('preview')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition ${
-                  activeTab === 'preview' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Ver Ficha
-              </button>
-            </div>
+            {!showPreview ? (
+              <span className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-cyan-300 border border-slate-700">
+                Etapa {currentStep} de 6
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleBackToEdit}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs md:text-sm font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition shadow-sm"
+                >
+                  <Pencil className="w-4 h-4 text-slate-400" />
+                  <span className="hidden sm:inline">Editar Etapas</span>
+                </button>
 
-            {/* Imprimir */}
-            <button
-              type="button"
-              onClick={printDocument}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs md:text-sm font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition shadow-sm"
-              title="Imprimir ou Salvar em PDF pelo navegador (Ctrl+P)"
-            >
-              <Printer className="w-4 h-4 text-slate-400" />
-              <span className="hidden sm:inline">Imprimir</span>
-            </button>
+                {/* Imprimir */}
+                <button
+                  type="button"
+                  onClick={printDocument}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs md:text-sm font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition shadow-sm"
+                  title="Imprimir ou Salvar em PDF pelo navegador (Ctrl+P)"
+                >
+                  <Printer className="w-4 h-4 text-slate-400" />
+                  <span className="hidden sm:inline">Imprimir</span>
+                </button>
 
-            {/* BOTÃO FINALIZAR (TRANSFORMADO) */}
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={handleFinalizar}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs md:text-sm font-bold rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white transition shadow-lg shadow-emerald-950/40 active:scale-95 disabled:opacity-50"
-            >
-              <FileCheck className="w-4 h-4" />
-              <span>Finalizar</span>
-            </button>
+                {/* BOTÃO FINALIZAR */}
+                <button
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={handleFinalizar}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-xs md:text-sm font-bold rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white transition shadow-lg shadow-emerald-950/40 active:scale-95 disabled:opacity-50"
+                >
+                  <FileCheck className="w-4 h-4" />
+                  <span>Finalizar</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -241,42 +304,62 @@ export const App = () => {
       )}
 
       {/* CONTEÚDO PRINCIPAL */}
-      <main className="flex-1 max-w-[1700px] w-full mx-auto p-4 md:p-6 no-print">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          
-          {/* COLUNA ESQUERDA: FORMULÁRIO */}
-          <div className={`xl:col-span-7 ${activeTab === 'preview' ? 'hidden xl:block' : 'block'}`}>
-            <SiafeForm 
-              formData={formData} 
-              setFormData={setFormData} 
-              onFillDemo={handleFillDemo}
-              onReset={handleReset}
-              errors={errors}
-              onClearError={handleClearError}
-            />
-
-            {/* BOTÃO FINALIZAR NO FINAL DO FORMULÁRIO */}
-            <div className="mt-6 p-4 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-xs text-slate-500 text-center sm:text-left">
-                Ao clicar em <strong>Finalizar</strong>, os dados obrigatórios serão validados e a ficha oficial estará pronta para download em PDF.
+      <main className="flex-1 max-w-5xl w-full mx-auto p-4 md:p-6 no-print">
+        {!showPreview ? (
+          <SiafeForm 
+            formData={formData} 
+            setFormData={setFormData} 
+            onFillDemo={handleFillDemo}
+            onReset={handleReset}
+            errors={errors}
+            onClearError={handleClearError}
+            currentStep={currentStep}
+            highestUnlockedStep={highestUnlockedStep}
+            onStepChange={handleStepChange}
+            onNextStep={handleNextStep}
+            onPrevStep={handlePrevStep}
+          />
+        ) : (
+          <div className="space-y-5">
+            {/* FAIXA DE CONCLUSÃO E AÇÕES DA PRÉ-VISUALIZAÇÃO */}
+            <div className="bg-white rounded-2xl p-5 shadow-md border border-emerald-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                  <CheckCircle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Etapas concluídas! Confira a Pré-visualização da Ficha Oficial
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Revise os dados abaixo na folha A4. Se precisar alterar algum item, volte às etapas ou finalize para gerar o PDF.
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={handleFinalizar}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white transition shadow-md shadow-emerald-900/20 active:scale-95"
-              >
-                <FileCheck className="w-4 h-4" />
-                <span>Finalizar Solicitação</span>
-              </button>
+              <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                <button
+                  type="button"
+                  onClick={handleBackToEdit}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Voltar e Editar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFinalizar}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white transition shadow-md shadow-emerald-900/20 active:scale-95"
+                >
+                  <FileCheck className="w-4 h-4" />
+                  <span>Finalizar e Baixar PDF</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* COLUNA DIREITA: PREVIEW DA FICHA OFICIAL A4 */}
-          <div className={`xl:col-span-5 ${activeTab === 'form' ? 'hidden xl:block' : 'block'}`}>
-            <div className="bg-slate-800 rounded-2xl p-4 shadow-xl border border-slate-700 sticky top-20">
-              
+            {/* PREVIEW DA FICHA OFICIAL A4 */}
+            <div className="bg-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl border border-slate-700">
               {/* Barra de Ferramentas do Preview */}
-              <div className="flex items-center justify-between text-white pb-3 border-b border-slate-700 mb-3 text-xs">
+              <div className="flex items-center justify-between text-white pb-3 border-b border-slate-700 mb-4 text-xs flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <Eye className="w-4 h-4 text-cyan-400" />
                   <span className="font-bold">Pré-visualização da Ficha Oficial A4</span>
@@ -315,7 +398,7 @@ export const App = () => {
               </div>
 
               {/* Contêiner de Visualização com Scroll */}
-              <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-190px)] rounded-xl bg-slate-900/60 p-3 flex justify-center">
+              <div className="overflow-x-auto overflow-y-auto max-h-[78vh] rounded-xl bg-slate-900/60 p-3 flex justify-center">
                 <div 
                   style={{ 
                     transform: `scale(${previewScale})`,
@@ -329,23 +412,32 @@ export const App = () => {
               </div>
 
               {/* Botões Rápidos abaixo do preview */}
-              <div className="mt-4 pt-3 border-t border-slate-700 flex items-center justify-between gap-3">
+              <div className="mt-4 pt-3 border-t border-slate-700 flex items-center justify-between gap-3 flex-wrap">
                 <span className="text-[11px] text-slate-400">
-                  Visualização em tempo real da folha A4 oficial.
+                  Visualização da folha A4 oficial pronta para emissão.
                 </span>
-                <button
-                  type="button"
-                  onClick={handleFinalizar}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm"
-                >
-                  <FileCheck className="w-3.5 h-3.5" />
-                  Finalizar
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={printDocument}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    Imprimir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleFinalizar}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm"
+                  >
+                    <FileCheck className="w-3.5 h-3.5" />
+                    Finalizar
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-
-        </div>
+        )}
       </main>
 
       {/* MODAL DE FINALIZAÇÃO E CONFIRMAÇÃO */}
@@ -457,9 +549,11 @@ export const App = () => {
       </footer>
 
       {/* ELEMENTO DEDICADO EXCLUSIVAMENTE PARA IMPRESSÃO NATIVA DO NAVEGADOR (Ctrl+P) */}
-      <div id="ficha-para-impressao" className="hidden print:block">
-        <FichaDocument data={formData} id="ficha-para-impressao-doc" />
-      </div>
+      {showPreview && (
+        <div id="ficha-para-impressao" className="hidden print:block">
+          <FichaDocument data={formData} id="ficha-para-impressao-doc" />
+        </div>
+      )}
     </div>
   )
 }

@@ -11,13 +11,37 @@ import {
   Sparkles,
   RotateCcw,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
   Search,
   Check
 } from 'lucide-react'
 import { formatCPF, formatPhone } from '../utils/formatters'
 import { UGS_LIST } from '../utils/ugsParser'
 
-export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors = {}, onClearError }) => {
+export const FORM_STEPS = [
+  { id: 1, shortTitle: 'Órgão', title: 'Identificação do Órgão', icon: Building2 },
+  { id: 2, shortTitle: 'Servidor', title: 'Identificação do Servidor', icon: User },
+  { id: 3, shortTitle: 'Perfil', title: 'Perfil de Funcionalidade', icon: ShieldCheck },
+  { id: 4, shortTitle: 'Acesso UGs', title: 'Unidades Gestoras', icon: Database },
+  { id: 5, shortTitle: 'Exercícios', title: 'Exercícios de Acesso', icon: Calendar },
+  { id: 6, shortTitle: 'Gestor', title: 'Autorização do Gestor', icon: FileSignature },
+]
+
+export const SiafeForm = ({
+  formData,
+  setFormData,
+  onFillDemo,
+  onReset,
+  errors = {},
+  onClearError,
+  currentStep = 1,
+  highestUnlockedStep = 1,
+  onStepChange,
+  onNextStep,
+  onPrevStep
+}) => {
   const [ugDropdownOpen, setUgDropdownOpen] = useState(false)
   const [ugSearch, setUgSearch] = useState('')
   const ugDropdownRef = useRef(null)
@@ -170,18 +194,26 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
 
   const destinatariosList = getDestinatarios(perfisSelecionados)
   const hasErrors = Object.keys(errors).length > 0
+  const totalSteps = FORM_STEPS.length
+  const activeStepInfo = FORM_STEPS.find((s) => s.id === currentStep) || FORM_STEPS[0]
+  const progressPercent = Math.round((currentStep / totalSteps) * 100)
 
   return (
     <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
       {/* Barra de Ações Rápidas do Cabeçalho */}
       <div className="bg-gradient-to-r from-slate-900 via-sky-900 to-cyan-900 p-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-400 text-slate-950 mb-2">
-            Governo do Amapá • Siafe-AP
-          </span>
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
+            <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-400 text-slate-950">
+              Governo do Amapá • Siafe-AP
+            </span>
+            <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/15 text-cyan-100 border border-white/20">
+              Etapa {currentStep} de {totalSteps}
+            </span>
+          </div>
           <h2 className="text-2xl font-bold tracking-tight">Formulário de Solicitação de Acesso</h2>
           <p className="text-slate-300 text-sm mt-1">
-            Preencha os campos obrigatórios. Ao clicar em <strong>Finalizar</strong>, os dados serão validados e a ficha oficial emitida em PDF.
+            Preencha as 6 etapas sequenciais. A pré-visualização da ficha oficial será exibida ao concluir a última etapa.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -206,12 +238,66 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
         </div>
       </div>
 
+      {/* BARRA DE PROGRESSO E INDICADOR DAS 6 ETAPAS SEQUENCIAIS */}
+      <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-4">
+        <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-2">
+          <span>
+            Etapa {currentStep} de {totalSteps}: <strong className="text-slate-900">{activeStepInfo.title}</strong>
+          </span>
+          <span className="font-mono text-sky-700">{progressPercent}%</span>
+        </div>
+        <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mb-4">
+          <div
+            className="h-full bg-gradient-to-r from-sky-600 to-cyan-500 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+
+        <nav aria-label="Etapas do formulário" className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {FORM_STEPS.map((step) => {
+            const StepIcon = step.icon
+            const isCurrent = step.id === currentStep
+            const isCompleted = step.id < currentStep || step.id < highestUnlockedStep
+            const isUnlocked = step.id <= highestUnlockedStep
+
+            return (
+              <button
+                key={step.id}
+                type="button"
+                disabled={!isUnlocked}
+                onClick={() => isUnlocked && onStepChange && onStepChange(step.id)}
+                title={isUnlocked ? `Ir para etapa ${step.id}: ${step.title}` : `Conclua as etapas anteriores para liberar a etapa ${step.id}`}
+                className={`flex flex-col items-center justify-center text-center p-2 rounded-xl border transition text-[11px] ${
+                  isCurrent
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm font-bold'
+                    : isCompleted
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 font-semibold cursor-pointer'
+                      : isUnlocked
+                        ? 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100 font-medium cursor-pointer'
+                        : 'bg-slate-100 text-slate-400 border-slate-200 opacity-70 cursor-not-allowed'
+                }`}
+              >
+                <div className="flex items-center gap-1 mb-0.5">
+                  {isCompleted && !isCurrent ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <StepIcon className={`w-3.5 h-3.5 shrink-0 ${isCurrent ? 'text-white' : isUnlocked ? 'text-sky-600' : 'text-slate-400'}`} />
+                  )}
+                  <span className="font-mono font-bold">{step.id}</span>
+                </div>
+                <span className="truncate w-full leading-tight">{step.shortTitle}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+
       {/* BANNER DE ERROS GERAIS (SE HOUVER) */}
       {hasErrors && (
-        <div className="m-6 mb-0 bg-rose-50 border-l-4 border-rose-500 p-4 rounded-r-xl text-xs text-rose-900 shadow-sm animate-pulse">
+        <div className="m-6 mb-0 bg-rose-50 border-l-4 border-rose-500 p-4 rounded-r-xl text-xs text-rose-900 shadow-sm">
           <div className="flex items-center gap-2 font-bold text-sm text-rose-800 mb-1.5">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            <span>Por favor, corrija as seguintes pendências antes de finalizar:</span>
+            <span>Por favor, corrija as seguintes pendências nesta etapa antes de avançar:</span>
           </div>
           <ul className="list-disc list-inside space-y-1 ml-2 font-medium">
             {Object.entries(errors).map(([campo, mensagem]) => (
@@ -223,6 +309,7 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
 
       <form className="p-6 md:p-8 space-y-8" onSubmit={(e) => e.preventDefault()}>
         {/* SEÇÃO 1: ÓRGÃO */}
+        {currentStep === 1 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <Building2 className="w-5 h-5 text-sky-700" />
@@ -373,8 +460,10 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             </div>
           </div>
         </section>
+        )}
 
         {/* SEÇÃO 2: SERVIDOR */}
+        {currentStep === 2 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <User className="w-5 h-5 text-sky-700" />
@@ -543,8 +632,10 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             )}
           </div>
         </section>
+        )}
 
         {/* SEÇÃO 3: PERFIL DE ACESSO */}
+        {currentStep === 3 && (
         <section className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-2 gap-2">
             <div className="flex items-center gap-2">
@@ -746,8 +837,10 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             • Perfil <strong>4</strong>: Encaminhar solicitação à <strong>CGE</strong>.
           </div>
         </section>
+        )}
 
         {/* SEÇÃO 4: ACESSO ÀS UGs */}
+        {currentStep === 4 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <Database className="w-5 h-5 text-sky-700" />
@@ -847,8 +940,10 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             </label>
           </div>
         </section>
+        )}
 
         {/* SEÇÃO 5: EXERCÍCIOS */}
+        {currentStep === 5 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <Calendar className="w-5 h-5 text-sky-700" />
@@ -937,8 +1032,10 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             * O usuário terá acesso aos exercícios com a realidade da versão do sistema na respectiva época.
           </p>
         </section>
+        )}
 
         {/* SEÇÃO 6: AUTORIZAÇÃO DO GESTOR */}
+        {currentStep === 6 && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <FileSignature className="w-5 h-5 text-sky-700" />
@@ -1023,6 +1120,43 @@ export const SiafeForm = ({ formData, setFormData, onFillDemo, onReset, errors =
             <strong>Nota:</strong> Em caso de assinatura digital (ICP-Brasil ou GOV.BR), o campo físico de assinatura na ficha não se faz necessário.
           </p>
         </section>
+        )}
+
+        {/* NAVEGAÇÃO SEQUENCIAL ENTRE AS ETAPAS */}
+        <div className="pt-6 border-t border-slate-200 flex flex-col-reverse sm:flex-row items-center justify-between gap-3">
+          {currentStep > 1 ? (
+            <button
+              type="button"
+              onClick={onPrevStep}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Etapa Anterior</span>
+            </button>
+          ) : (
+            <div className="hidden sm:block" />
+          )}
+
+          {currentStep < totalSteps ? (
+            <button
+              type="button"
+              onClick={onNextStep}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold rounded-xl bg-sky-600 hover:bg-sky-500 text-white transition shadow-md shadow-sky-900/15 active:scale-95"
+            >
+              <span>Próxima Etapa ({currentStep + 1} de {totalSteps})</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onNextStep}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white transition shadow-md shadow-emerald-900/20 active:scale-95"
+            >
+              <Eye className="w-4 h-4" />
+              <span>Concluir e Pré-visualizar Ficha</span>
+            </button>
+          )}
+        </div>
       </form>
     </div>
   )
